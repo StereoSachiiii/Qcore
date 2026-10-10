@@ -8,14 +8,25 @@
 int main(int argc, char* argv[]) {
     bool raw = false;
     std::string path;
+    std::string ifname;
+    uint32_t queue_id = 0;
 
     for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--raw") raw = true;
-        else path = argv[i];
+        if (std::string(argv[i]) == "--raw") {
+            raw = true;
+        } else if (std::string(argv[i]) == "--iface" && i + 1 < argc) {
+            ifname = argv[++i];
+        } else if (std::string(argv[i]) == "--queue" && i + 1 < argc) {
+            queue_id = std::stoul(argv[++i]);
+        } else {
+            path = argv[i];
+        }
     }
 
-    if (path.empty()) {
-        std::cout << "Usage: hft_engine [--raw] <itch_file_path>\n";
+    if (path.empty() && ifname.empty()) {
+        std::cout << "Usage:\n"
+                  << "  File replay:   hft_engine [--raw] <itch_file_path>\n"
+                  << "  Live AF_XDP:   hft_engine --iface <interface_name> [--queue <queue_id>]\n";
         return 0;
     }
 
@@ -42,11 +53,20 @@ int main(int argc, char* argv[]) {
     for (const auto& t : tickers)
         engine.get_manager().add_to_whitelist(t);
 
-    printf("[Main] Tracking %zu symbols | File: %s\n", tickers.size(), path.c_str());
+    if (!ifname.empty()) {
+        printf("[Main] Tracking %zu symbols | Mode: LIVE AF_XDP (NIC: %s, Queue: %u)\n", 
+               tickers.size(), ifname.c_str(), queue_id);
+    } else {
+        printf("[Main] Tracking %zu symbols | Mode: FILE REPLAY (%s)\n", tickers.size(), path.c_str());
+    }
 
     auto start = std::chrono::steady_clock::now();
     try {
-        engine.run_file(path);
+        if (!ifname.empty()) {
+            engine.run_af_xdp_live(ifname, queue_id, true);
+        } else {
+            engine.run_file(path);
+        }
     } catch (const std::exception& e) {
         fprintf(stderr, "[Main] Exception: %s\n", e.what());
     }

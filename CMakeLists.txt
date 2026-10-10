@@ -75,7 +75,24 @@ target_include_directories(hft_core INTERFACE
 )
 
 if(UNIX)
-    target_link_libraries(hft_core INTERFACE atomic pthread)
+    find_package(PkgConfig)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(LIBBPF libbpf)
+        pkg_check_modules(LIBXDP libxdp)
+    endif()
+
+    target_link_libraries(hft_core INTERFACE 
+        atomic 
+        pthread 
+        ${LIBBPF_LIBRARIES} 
+        ${LIBXDP_LIBRARIES}
+    )
+    if(LIBBPF_INCLUDE_DIRS)
+        target_include_directories(hft_core INTERFACE ${LIBBPF_INCLUDE_DIRS})
+    endif()
+    if(LIBXDP_INCLUDE_DIRS)
+        target_include_directories(hft_core INTERFACE ${LIBXDP_INCLUDE_DIRS})
+    endif()
 endif()
 
 # ---- Main Executable ----
@@ -95,4 +112,7 @@ add_hft_test(full_system_benchmark benchmarks/full_system_benchmark.cpp)
 add_hft_test(realistic_itch_benchmark benchmarks/realistic_itch_benchmark.cpp)
 add_hft_test(queue_benchmark benchmarks/queue_benchmark.cpp)
 add_hft_test(object_pool_test tests/object_pool_test.cpp)
+add_hft_test(zero_copy_benchmark benchmarks/zero_copy_benchmark.cpp)
+add_hft_test(tick_to_trade_benchmark benchmarks/tick_to_trade_benchmark.cpp)
+add_hft_test(full_tick_to_wire_benchmark benchmarks/full_tick_to_wire_benchmark.cpp)
 

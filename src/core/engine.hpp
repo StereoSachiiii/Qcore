@@ -7,7 +7,7 @@
 #include <iostream>
 #include <vector>
 #include <chrono>
-#include <string>
+#include "network/af_xdp_socket.hpp"
 #include "utils/compiler.hpp"
 
 template<typename StrategyType>
@@ -100,6 +100,33 @@ public:
         }
         auto end = std::chrono::steady_clock::now();
         std::cout << "[Engine] Final Offset: " << reader.get_offset() << " bytes\n";
+    }
+
+    void run_af_xdp_live(const std::string& ifname, uint32_t queue_id = 0, bool force_zero_copy = true) {
+        network::LinuxAfXdpSocket xsk;
+        if (!xsk.init(ifname, queue_id, force_zero_copy, true)) {
+            std::cerr << "[Engine] Failed to initialize AF_XDP socket on interface: " << ifname << "\n";
+            return;
+        }
+
+        std::cout << "[Engine] Starting Bare-Metal AF_XDP Zero-Copy Ingestion Loop on " 
+                  << ifname << " (Queue " << queue_id << ")...\n";
+
+        uint64_t msg_count = 0;
+        
+        while (!strategy_->should_stop()) [[likely]] {
+            size_t n = xsk.poll_rx([&](const uint8_t* raw_frame, uint32_t len) {
+                // Parse and process ITCH packet payload directly off NIC DMA frame
+                process_message(raw_frame);
+                msg_count++;
+            }, 64);
+
+            if (n == 0) {
+#if defined(__x86_64__) || defined(_M_X64)
+                _mm_pause();
+#endif
+            }
+        }
     }
 
     OrderBookManager& get_manager() { return manager_; }
