@@ -23,6 +23,10 @@ int main() {
 
     network::ZeroCopyOrderTransmitter tx_engine;
     tx_engine.init("PROP", "AAPL", true);
+    risk::RiskLimits limits;
+    limits.max_position = 100'000'000;
+    limits.max_order_notional = 100'000'000;
+    tx_engine.set_risk_limits(limits);
 
     // Pre-populate hugepage frames with realistic ITCH packets
     for (size_t i = 0; i < network::UMEM_NUM_FRAMES; ++i) {
@@ -59,13 +63,17 @@ int main() {
                            parsed_order.timestamp_ns);
 
             // 4. Strategy Signal Trigger (e.g. crossing quote)
-            uint32_t best_bid = static_cast<uint32_t>(book.get_best_bid());
+            uint32_t best_bid = static_cast<uint32_t>(book.best_bid());
             
             // 5. Pre-Trade Risk -> OUCH Packet Format -> TX Ring Submit
             bool sent = tx_engine.send_order('B', 100, best_bid, best_bid);
 
             // 6. Packet on Wire (Ready for NIC DMA transmission)
             uint64_t t_wire_egress = metrics::TscClock::now_cycles();
+
+            // Simulate hardware NIC draining TX descriptor
+            network::PacketDescriptor tx_desc;
+            tx_engine.tx_ring().dequeue(tx_desc);
 
             if (i >= WARMUP && sent) {
                 full_tick_to_wire_histogram.record_cycles(t_wire, t_wire_egress);

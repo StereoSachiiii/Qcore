@@ -65,6 +65,28 @@ public:
         return true;
     }
 
+    FORCE_INLINE size_t dequeue_batch(PacketDescriptor* descs, size_t max_batch) {
+        uint32_t tail = consumer_tail_.load(std::memory_order_relaxed);
+        uint32_t head = producer_head_.load(std::memory_order_acquire);
+        uint32_t count = head - tail;
+        if (count == 0) return 0;
+        if (count > max_batch) count = static_cast<uint32_t>(max_batch);
+
+        for (uint32_t i = 0; i < count; ++i) {
+            descs[i] = ring_[(tail + i) & RING_MASK];
+        }
+        consumer_tail_.store(tail + count, std::memory_order_release);
+        return count;
+    }
+
+    FORCE_INLINE bool peek(PacketDescriptor& desc, uint32_t offset = 0) const {
+        uint32_t tail = consumer_tail_.load(std::memory_order_relaxed);
+        uint32_t head = producer_head_.load(std::memory_order_acquire);
+        if ((head - tail) <= offset) return false;
+        desc = ring_[(tail + offset) & RING_MASK];
+        return true;
+    }
+
     FORCE_INLINE size_t available() const {
         uint32_t head = producer_head_.load(std::memory_order_relaxed);
         return (head >= consumer_tail_) ? (head - consumer_tail_) : (RING_CAPACITY - (consumer_tail_ - head));

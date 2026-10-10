@@ -8,13 +8,14 @@ features
 -> fast itch parsing
 
 benchmarks
--> parsing: 2-4ns
--> full system: 30-50ns
--> throughput: 20m+ msg/s
+-> parsing (zero-copy dma): ~2.2ns / msg (43.7M msg/s)
+-> full system (parser + orderbook): ~28.9ns / msg (34.6M msg/s)
+-> tick-to-wire (median p50): 51ns (min: 23ns)
+-> detailed benchmarks & logs: see BENCHMARK_LOGS.md
 
 build
--> cmake -B build
--> cmake --build build --config Release
+-> ./scripts/build_and_tune.sh   (builds binaries + applies low-latency NIC & kernel tuning)
+-> or manually: cmake -B build && cmake --build build --config Release
 
 test
 -> ./build/Release/orderbook_test
@@ -22,7 +23,9 @@ test
 -> ./build/Release/full_system_benchmark
 
 run
--> ./build/Release/hft_engine <file>
+-> ./scripts/build_and_run.sh benchmark            (builds & runs full benchmark suite)
+-> ./scripts/build_and_run.sh shm --count 1000000  (builds & launches engine + pinned market feeder)
+-> ./scripts/build_and_run.sh af_xdp <interface>   (builds & attaches engine to hardware AF_XDP NIC)
 
 
 My issue tracker

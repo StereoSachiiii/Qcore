@@ -9,7 +9,7 @@ namespace config {
 
     // Order book geometry
     inline constexpr size_t PRICE_WINDOW     = 1'000'000;
-    inline constexpr size_t INDEX_SIZE        = 1 << 20;  // 1M slots — ~50% load at 500K orders/book, cache-friendlier than 8M
+    inline constexpr size_t INDEX_SIZE        = 1 << 18;  // 262,144 slots (256K) - Fits in L2/L3 cache, <10% load factor
     inline constexpr size_t INDEX_MASK        = INDEX_SIZE - 1;
 
     // OFI signal parameters

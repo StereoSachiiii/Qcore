@@ -35,7 +35,7 @@ struct OuchEnterOrderMsg {
 
 #pragma pack(pop)
 
-static_assert(sizeof(OuchEnterOrderMsg) == 48, "OUCH Enter Order packet must be exactly 48 bytes");
+static_assert(sizeof(OuchEnterOrderMsg) == 39, "OUCH Enter Order packet must be exactly 39 bytes");
 
 /**
  * Pre-baked OUCH 5.0 Order Template

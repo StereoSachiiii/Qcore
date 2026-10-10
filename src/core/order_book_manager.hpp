@@ -84,10 +84,8 @@ public:
     }
 
     FORCE_INLINE OrderBook* process_order(const Order& order) {
-        message_count_++;
         if (order.msg_type == 'R') [[unlikely]] {
             std::string sym(order.symbol, 8);
-            std::cout << "[Engine] Discovered Ticker: " << sym << " (Locate: " << order.stock_locate << ")" << std::endl;
             if (whitelisted_symbols_.empty() || whitelisted_symbols_.count(sym)) {
                 ITCHParser::set_interest(order.stock_locate, true);
                 OrderBook* book = get_or_create_book(order.stock_locate, order.market_category);
@@ -96,9 +94,13 @@ public:
             return nullptr;
         }
 
-        if (order.stock_locate >= 65536) return nullptr;
-        OrderBook* book = get_or_create_book(order.stock_locate, order.market_category);
-        if (!book) return nullptr;
+        OrderBook* book = (*books_)[order.stock_locate];
+        if (!book) [[unlikely]] {
+            if (whitelisted_symbols_.empty()) {
+                book = get_or_create_book(order.stock_locate, order.market_category);
+            }
+            if (!book) return nullptr;
+        }
 
         DispatchFn fn = dispatch_[static_cast<uint8_t>(order.msg_type)];
         if (fn) [[likely]] fn(book, order);

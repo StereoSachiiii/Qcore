@@ -15,19 +15,19 @@ if(MSVC)
 else()
     # Distinguish 32-bit vs 64-bit for architecture-specific tuning
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-        set(ARCH_FLAGS -O3 -march=native -funroll-loops -fstrict-aliasing -fomit-frame-pointer -flto -fno-plt -fno-semantic-interposition -fdata-sections -ffunction-sections)
+        set(ARCH_FLAGS -O3 -march=native -funroll-loops -fstrict-aliasing -fomit-frame-pointer -flto -fno-plt -fno-semantic-interposition -fdata-sections -ffunction-sections -fno-rtti -fno-threadsafe-statics -mprefer-vector-width=256)
     else()
         # i386 / x86 (32-bit) tuning
-        set(ARCH_FLAGS -O3 -march=i686 -funroll-loops -mfpmath=sse -msse4.2 -fomit-frame-pointer -flto -fno-plt)
+        set(ARCH_FLAGS -O3 -march=i686 -funroll-loops -mfpmath=sse -msse4.2 -fomit-frame-pointer -flto -fno-plt -fno-rtti -fno-threadsafe-statics)
     endif()
     add_compile_options(${ARCH_FLAGS})
     add_compile_options(-Wall -Wextra -Wno-unused-parameter)
     # Prefer gold or lld where available for faster linking and better LTO support
     find_program(LD_LD_GOLD gold)
     if(LD_LD_GOLD)
-        add_link_options(-fuse-ld=gold -flto)
+        add_link_options(-fuse-ld=gold -flto -Wl,--gc-sections -Wl,-O3 -Wl,-z,now -Wl,-z,relro)
     else()
-        add_link_options(-flto)
+        add_link_options(-flto -Wl,--gc-sections -Wl,-O3 -Wl,-z,now -Wl,-z,relro)
     endif()
 endif()
 
@@ -98,6 +98,10 @@ endif()
 # ---- Main Executable ----
 add_executable(hft_engine src/main.cpp)
 target_link_libraries(hft_engine PRIVATE hft_core)
+
+# ---- Pinned Market Feeder (DMA / NIC Injector) ----
+add_executable(market_feeder src/feeder/market_feeder.cpp)
+target_link_libraries(market_feeder PRIVATE hft_core)
 
 # ---- Benchmarks & Tests ----
 function(add_hft_test name source)

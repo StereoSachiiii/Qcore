@@ -13,6 +13,9 @@
 #include <memory>
 #include <cstring>
 #include "utils/compiler.hpp"
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 
 class OrderBook {
 private:
@@ -64,6 +67,16 @@ public:
 
 
     void set_market_category(char cat) { market_category_ = cat; }
+
+    FORCE_INLINE void prefetch_order_bucket(uint64_t ref) const {
+        if (!memory_) [[unlikely]] return;
+        size_t h = hash_util::murmur64(ref) & INDEX_MASK;
+#if defined(__x86_64__) || defined(_M_X64)
+        _mm_prefetch(reinterpret_cast<const char*>(&memory_->keys[h]), _MM_HINT_T0);
+#else
+        __builtin_prefetch(&memory_->keys[h], 0, 3);
+#endif
+    }
 
 
     /*
@@ -413,53 +426,53 @@ private:
     FORCE_INLINE void index_insert_impl(uint64_t ref, Order* o) {
         if (!memory_) [[unlikely]] return;
         size_t h = hash_util::murmur64(ref) & INDEX_MASK;
-        __builtin_prefetch(&memory_->order_index[h], 1, 3);
-        while (memory_->order_index[h].ref != 0) {
+        while (memory_->keys[h] != 0) {
             h = (h + 1) & INDEX_MASK;
-            __builtin_prefetch(&memory_->order_index[(h + 1) & INDEX_MASK], 0, 3);
         }
-        memory_->order_index[h] = { ref, o };
+        memory_->keys[h] = ref;
+        memory_->orders[h] = o;
     }
 
     FORCE_INLINE Order* index_find_impl(uint64_t ref) {
         if (!memory_) [[unlikely]] return nullptr;
         size_t h = hash_util::murmur64(ref) & INDEX_MASK;
-        __builtin_prefetch(&memory_->order_index[h], 0, 3);
-        while (memory_->order_index[h].ref != 0) {
-            if (memory_->order_index[h].ref == ref) return memory_->order_index[h].order;
+        while (memory_->keys[h] != 0) {
+            if (memory_->keys[h] == ref) return memory_->orders[h];
             h = (h + 1) & INDEX_MASK;
-            __builtin_prefetch(&memory_->order_index[(h + 1) & INDEX_MASK], 0, 3);
         }
         return nullptr;
     }
-    // linear probing
+
+    // Linear probing with backwards-shift deletion (Robin Hood / Knuth deletion)
     FORCE_INLINE void index_erase_impl(uint64_t ref) {
         if (!memory_) [[unlikely]] return;
         size_t i = hash_util::murmur64(ref) & INDEX_MASK;
-        while (memory_->order_index[i].ref != 0) {
-            if (memory_->order_index[i].ref == ref) {
-                memory_->order_index[i].ref = 0;
-                memory_->order_index[i].order = nullptr;
+        while (memory_->keys[i] != 0) {
+            if (memory_->keys[i] == ref) {
+                memory_->keys[i] = 0;
+                memory_->orders[i] = nullptr;
                 
                 size_t j = i;
                 while (true) {
                     j = (j + 1) & INDEX_MASK;
-                    if (memory_->order_index[j].ref == 0) break;
+                    if (memory_->keys[j] == 0) break;
                     
-                    size_t k = hash_util::murmur64(memory_->order_index[j].ref) & INDEX_MASK;
+                    size_t k = hash_util::murmur64(memory_->keys[j]) & INDEX_MASK;
              
                     if (i <= j) {
                         if (!(i < k && k <= j)) {
-                            memory_->order_index[i] = memory_->order_index[j];
-                            memory_->order_index[j].ref = 0;
-                            memory_->order_index[j].order = nullptr;
+                            memory_->keys[i] = memory_->keys[j];
+                            memory_->orders[i] = memory_->orders[j];
+                            memory_->keys[j] = 0;
+                            memory_->orders[j] = nullptr;
                             i = j;
                         }
                     } else {
                         if (!(i < k || k <= j)) {
-                            memory_->order_index[i] = memory_->order_index[j];
-                            memory_->order_index[j].ref = 0;
-                            memory_->order_index[j].order = nullptr;
+                            memory_->keys[i] = memory_->keys[j];
+                            memory_->orders[i] = memory_->orders[j];
+                            memory_->keys[j] = 0;
+                            memory_->orders[j] = nullptr;
                             i = j;
                         }
                     }

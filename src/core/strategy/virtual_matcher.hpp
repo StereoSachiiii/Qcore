@@ -33,7 +33,6 @@ public:
                 // Immediate fill at best ask
                 pos_mgr.on_fill(locate, (int64_t)qty, (double)best_ask, true);
                 stock.bid.active = false;
-                std::cout << "[Matcher] AGGRESSIVE FILL BUY: " << qty << " @ " << (best_ask/10000.0) << "\n";
                 return;
             }
             stock.bid = {price, qty, total_ahead, true};
@@ -43,7 +42,6 @@ public:
                 // Immediate fill at best bid
                 pos_mgr.on_fill(locate, (int64_t)qty, (double)best_bid, false);
                 stock.ask.active = false;
-                std::cout << "[Matcher] AGGRESSIVE FILL SELL: " << qty << " @ " << (best_bid/10000.0) << "\n";
                 return;
             }
             stock.ask = {price, qty, total_ahead, true};
@@ -75,7 +73,6 @@ public:
                 if (fill_qty > 0) {
                     bool is_buy = (side == 'B');
                     pos_mgr.on_fill(event.stock_locate, (int64_t)fill_qty, (double)vo.price, is_buy);
-                    std::cout << "[Matcher] FILL " << (is_buy ? "BUY" : "SELL") << ": " << fill_qty << " @ " << (vo.price / 10000.0) << "\n";
                     vo.qty -= fill_qty;
                     if (vo.qty == 0) vo.active = false;
                 }
@@ -100,7 +97,6 @@ public:
                 stock.bid.volume_ahead = 0;
                 if (fill_qty > 0) {
                     pos_mgr.on_fill(locate, (int64_t)fill_qty, (double)price, true);
-                    std::cout << "[Matcher] TRADE FILL BUY: " << fill_qty << " @ " << (price / 10000.0) << "\n";
                     stock.bid.qty -= fill_qty;
                     if (stock.bid.qty == 0) stock.bid.active = false;
                 }
@@ -116,7 +112,6 @@ public:
                 stock.ask.volume_ahead = 0;
                 if (fill_qty > 0) {
                     pos_mgr.on_fill(locate, (int64_t)fill_qty, (double)price, false);
-                    std::cout << "[Matcher] TRADE FILL SELL: " << fill_qty << " @ " << (price / 10000.0) << "\n";
                     stock.ask.qty -= fill_qty;
                     if (stock.ask.qty == 0) stock.ask.active = false;
                 }

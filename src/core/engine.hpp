@@ -2,13 +2,16 @@
 #include "order_book_manager.hpp"
 #include "types/order.hpp"
 #include "data/itch_file_parser.hpp"
-#include "data/itch_file_reader.hpp"
 #include "strategy/strategy.hpp"
 #include <iostream>
 #include <vector>
 #include <chrono>
 #include "network/af_xdp_socket.hpp"
+#include "network/shared_dma_channel.hpp"
 #include "utils/compiler.hpp"
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 
 template<typename StrategyType>
 class HFTEngine {
@@ -43,24 +46,31 @@ public:
         ITCHParser::init();
     }
 
-    void set_raw_mode(bool raw) { raw_mode_ = raw; }
-
-   
-    FORCE_INLINE void process_message(const uint8_t* data) {
+    FORCE_INLINE void process_message(const uint8_t* data, uint32_t len = 0) {
         if (!strategy_) [[unlikely]] return;
-        if (!ITCHParser::parse(data, current_order_)) return;
+
+        const uint8_t* payload = data;
+        // Only inspect transport encapsulation if byte 0 is NOT already a recognized ITCH message
+        if (!is_processable(static_cast<char>(data[0]))) {
+            // Ethernet (14) + IPv4 (20) + UDP (8) = 42 bytes
+            if (len >= 42 && data[12] == 0x08 && data[13] == 0x00 && data[23] == 0x11) {
+                payload = data + 42;
+            } else if (len >= 14 && is_processable(static_cast<char>(data[14]))) {
+                payload = data + 14;
+            }
+        }
+
+        if (!ITCHParser::parse(payload, current_order_)) return;
 
         strategy_->on_event(current_order_, manager_);
 
-        uint8_t type = static_cast<uint8_t>(current_order_.msg_type);
-        if (processable_map_[type]) {
-            OrderBook* book = manager_.process_order(current_order_);
-            if (book) {
-                strategy_->on_order_book_update(current_order_.stock_locate, *book, manager_);
-                
-                if (trade_map_[type]) {
-                    strategy_->on_trade(current_order_.stock_locate, static_cast<double>(current_order_.price), current_order_.shares);
-                }
+        OrderBook* book = manager_.process_order(current_order_);
+        if (book) [[likely]] {
+            strategy_->on_order_book_update(current_order_.stock_locate, *book, manager_);
+            
+            uint8_t type = static_cast<uint8_t>(current_order_.msg_type);
+            if (trade_map_[type]) [[unlikely]] {
+                strategy_->on_trade(current_order_.stock_locate, static_cast<double>(current_order_.price), current_order_.shares);
             }
         }
     }
@@ -68,40 +78,86 @@ public:
     void on_trade(uint16_t locate [[maybe_unused]], double price [[maybe_unused]], uint32_t qty [[maybe_unused]]) {
     }    
 
-    void run_file(const std::string& path) {
-        ITCHReader reader;
-        reader.set_raw_mode(raw_mode_);
-        if (!reader.open(path.c_str())) {
-            std::cerr << "Failed to open ITCH file: " << path << "\n";
+    /**
+     * Shared Memory DMA Mode: Inter-process zero-copy NIC DMA ring buffer channel
+     */
+    void run_shared_dma(const std::string& shm_name = network::DEFAULT_SHM_NAME) {
+        network::SharedDmaChannel channel;
+        if (!channel.open(shm_name, true)) {
+            std::cerr << "[Engine] Failed to initialize Shared DMA Channel: " << shm_name << "\n";
             return;
         }
 
-        std::vector<uint8_t> buffer(8192);
-        size_t msg_len = 0;
-        uint64_t msg_count = 0;
-        
-        std::cout << "[Engine] File Size: " << reader.get_size() << " bytes\n";
-        auto start = std::chrono::steady_clock::now();
-        
-        while (reader.read_next(buffer.data(), msg_len)) {
-            process_message(buffer.data());
-            
-            if (strategy_->should_stop()) [[unlikely]] {
-                std::cout << "[Engine] Stop requested by strategy. Terminating early...\n";
-                break;
-            }
+        channel.layout()->engine_ready.store(true, std::memory_order_release);
+        std::cout << "[Engine] Mode: ZERO-COPY SHARED MEMORY NIC DMA (" << shm_name << ")\n"
+                  << "[Engine] Engine is ready. Waiting for pinned Market Feeder process...\n";
 
-            if (++msg_count == 10000000) {
-                std::cout << "[Engine] Starting high-volume ingestion...\n";
-            }
-            if (msg_count % 25000000 == 0) [[unlikely]] {
-                std::cout << "[Engine] Processed " << (msg_count / 1000000) << "M messages...\n";
+        network::PacketDescriptor batch[8];
+        uint64_t msg_count = 0;
+
+        while (!strategy_->should_stop() && !channel.layout()->should_stop.load(std::memory_order_relaxed)) [[likely]] {
+            size_t n = channel.rx_ring().dequeue_batch(batch, 8);
+            if (n > 0) {
+                for (size_t i = 0; i < n; ++i) {
+                    // Lookahead: prefetch frame (i+1) and order hash bucket for message (i+1)
+                    if (i + 1 < n) {
+                        const uint8_t* next_raw = channel.get_frame(batch[i + 1].addr);
+#if defined(__x86_64__) || defined(_M_X64)
+                        _mm_prefetch(reinterpret_cast<const char*>(next_raw), _MM_HINT_T0);
+#else
+                        __builtin_prefetch(next_raw, 0, 3);
+#endif
+                        const uint8_t* next_payload = next_raw;
+                        if (!is_processable(static_cast<char>(next_raw[0]))) {
+                            if (batch[i + 1].len >= 42 && next_raw[12] == 0x08 && next_raw[13] == 0x00 && next_raw[23] == 0x11) {
+                                next_payload = next_raw + 42;
+                            } else if (batch[i + 1].len >= 14 && is_processable(static_cast<char>(next_raw[14]))) {
+                                next_payload = next_raw + 14;
+                            }
+                        }
+
+                        char next_type = static_cast<char>(next_payload[0]);
+                        // Order book hash table lookups occur on:
+                        // Add ('A', 'F'), Executed ('E', 'C'), Cancel ('X'), Delete ('D'), Replace ('U')
+                        if (next_type == 'A' || next_type == 'F' || next_type == 'E' ||
+                            next_type == 'C' || next_type == 'X' || next_type == 'D' || next_type == 'U') {
+                            uint16_t next_locate = (static_cast<uint16_t>(next_payload[1]) << 8) | next_payload[2];
+                            uint64_t next_ref = (static_cast<uint64_t>(next_payload[11]) << 56) |
+                                                (static_cast<uint64_t>(next_payload[12]) << 48) |
+                                                (static_cast<uint64_t>(next_payload[13]) << 40) |
+                                                (static_cast<uint64_t>(next_payload[14]) << 32) |
+                                                (static_cast<uint64_t>(next_payload[15]) << 24) |
+                                                (static_cast<uint64_t>(next_payload[16]) << 16) |
+                                                (static_cast<uint64_t>(next_payload[17]) << 8)  |
+                                                next_payload[18];
+
+                            OrderBook* next_book = manager_.get_book(next_locate);
+                            if (next_book) {
+                                next_book->prefetch_order_bucket(next_ref);
+                            }
+                        }
+                    }
+
+                    uint8_t* frame_ptr = channel.get_frame(batch[i].addr);
+                    process_message(frame_ptr, batch[i].len);
+                    channel.fill_ring().enqueue(batch[i].addr, network::UMEM_FRAME_SIZE);
+                    msg_count++;
+                }
+                channel.layout()->total_rx_packets.store(msg_count, std::memory_order_relaxed);
+            } else {
+#if defined(__x86_64__) || defined(_M_X64)
+                _mm_pause();
+#endif
             }
         }
-        auto end = std::chrono::steady_clock::now();
-        std::cout << "[Engine] Final Offset: " << reader.get_offset() << " bytes\n";
+
+        channel.layout()->engine_ready.store(false, std::memory_order_release);
+        std::cout << "[Engine] Shared DMA Ingestion finished. Total messages processed: " << msg_count << "\n";
     }
 
+    /**
+     * Bare-Metal Kernel-Bypass AF_XDP Zero-Copy Ingestion Loop
+     */
     void run_af_xdp_live(const std::string& ifname, uint32_t queue_id = 0, bool force_zero_copy = true) {
         network::LinuxAfXdpSocket xsk;
         if (!xsk.init(ifname, queue_id, force_zero_copy, true)) {
@@ -117,7 +173,7 @@ public:
         while (!strategy_->should_stop()) [[likely]] {
             size_t n = xsk.poll_rx([&](const uint8_t* raw_frame, uint32_t len) {
                 // Parse and process ITCH packet payload directly off NIC DMA frame
-                process_message(raw_frame);
+                process_message(raw_frame, len);
                 msg_count++;
             }, 64);
 
@@ -127,9 +183,20 @@ public:
 #endif
             }
         }
+        std::cout << "[Engine] AF_XDP Ingestion terminated. Total messages processed: " << msg_count << "\n";
+    }
+
+    /**
+     * Unified Run Dispatcher: Dispatches to either AF_XDP NIC interface or Shared DMA ring channel
+     */
+    void run(const std::string& target, uint32_t queue_id = 0, bool force_zero_copy = true) {
+        if (target == "shm" || target == "--shm" || target.rfind("/", 0) == 0) {
+            std::string name = (target == "shm" || target == "--shm") ? network::DEFAULT_SHM_NAME : target;
+            run_shared_dma(name);
+        } else {
+            run_af_xdp_live(target, queue_id, force_zero_copy);
+        }
     }
 
     OrderBookManager& get_manager() { return manager_; }
-
-    bool raw_mode_ = false;
 };

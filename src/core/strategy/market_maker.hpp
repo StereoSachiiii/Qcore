@@ -111,14 +111,7 @@ public:
             }
         }
 
-        static uint64_t update_count = 0;
-        if (++update_count % 2000000 == 0) {
-            auto pnl = get_pnl(manager);
-            std::cout << std::fixed << std::setprecision(2)
-                      << "[MM] Pos: " << position
-                      << " | PnL: $" << pnl.total
-                      << " (R: $" << pnl.realized << ")\n";
-        }
+        (void)position;
 
         auto pnl = get_pnl(manager);
         if (pnl.total <= STOP_LOSS) {

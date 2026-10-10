@@ -62,7 +62,8 @@ int main() {
             uint64_t t_book_updated = metrics::TscClock::now_cycles();
 
             // Simple Tick-to-Trade calculation
-            uint64_t best_bid = book.get_best_bid();
+            uint64_t best_bid = book.best_bid();
+            (void)best_bid;
             uint64_t t_decision = metrics::TscClock::now_cycles();
 
             if (i >= WARMUP) {

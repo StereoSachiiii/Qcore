@@ -18,7 +18,11 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <bpf/bpf.h>
+#if __has_include(<xdp/xsk.h>)
+#include <xdp/xsk.h>
+#elif __has_include(<bpf/xsk.h>)
 #include <bpf/xsk.h>
+#endif
 #endif
 
 namespace network {
@@ -188,7 +192,7 @@ public:
             uint64_t addr = desc->addr;
             uint32_t len = desc->len;
 
-            uint8_t* pkt_ptr = xsk_umem__get_data(umem_info_.buffer, addr);
+            uint8_t* pkt_ptr = static_cast<uint8_t*>(xsk_umem__get_data(umem_info_.buffer, addr));
 
             // Execute trading logic / parser in-place on DMA frame
             handler(pkt_ptr, len);
