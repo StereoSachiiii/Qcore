@@ -8,8 +8,8 @@
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "installDir": "${sourceDir}/out/install/${presetName}",
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "cl.exe",
-        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_CXX_STANDARD": "23",
         "CMAKE_CXX_STANDARD_REQUIRED": "ON",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
@@ -41,58 +41,40 @@
     },
     {
       "name": "x64-debug",
-      "displayName": "x64 Debug",
+      "displayName": "Windows Clang Debug",
       "inherits": "windows-base",
-      "architecture": {
-        "value": "x64",
-        "strategy": "external"
-      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_FLAGS": "/W4 /WX /EHsc /Zi /fsanitize=address"
+        "QCORE_ENABLE_WERROR": "OFF"
       }
     },
     {
       "name": "x64-release",
-      "displayName": "x64 Release",
+      "displayName": "Windows Clang Release",
       "inherits": "windows-base",
-      "architecture": {
-        "value": "x64",
-        "strategy": "external"
-      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CXX_FLAGS": "/W4 /WX /EHsc /O2 /GL /DNDEBUG",
-        "CMAKE_EXE_LINKER_FLAGS": "/LTCG"
+        "QCORE_ENABLE_WERROR": "ON"
       }
     },
     {
       "name": "linux-debug",
-      "displayName": "Linux Debug",
+      "displayName": "Linux Clang Debug (ASAN+UBSAN)",
       "inherits": "linux-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_FLAGS": "-Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer"
-      },
-      "vendor": {
-        "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
-          "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}"
-        }
+        "QCORE_ENABLE_ASAN": "ON",
+        "QCORE_ENABLE_UBSAN": "ON",
+        "QCORE_ENABLE_WERROR": "ON"
       }
     },
     {
       "name": "linux-release",
-      "displayName": "Linux Release",
+      "displayName": "Linux Clang Release",
       "inherits": "linux-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CXX_FLAGS": "-Wall -Wextra -Werror -O3 -march=native -flto -DNDEBUG",
-        "CMAKE_EXE_LINKER_FLAGS": "-flto"
-      },
-      "vendor": {
-        "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
-          "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}"
-        }
+        "QCORE_ENABLE_WERROR": "ON"
       }
     }
   ]
