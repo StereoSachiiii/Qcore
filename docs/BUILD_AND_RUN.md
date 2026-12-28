@@ -1,5 +1,7 @@
 # Build and Run
 
+> Legacy `hft-engine` documentation. QuantCore build defaults and migration phases live in [design/migration.md](../design/migration.md). This document applies until the legacy engine is removed in Phase 4.
+
 This guide covers prerequisites, CMake targets and presets, the helper scripts, and the
 command-line interfaces for `hft_engine` and `market_feeder`.
 

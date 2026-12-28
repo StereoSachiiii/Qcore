@@ -1,5 +1,7 @@
 # Component Reference
 
+> Legacy `hft-engine` documentation. QuantCore design lives in [design/reference.md](../design/reference.md). This document applies until the legacy engine is removed in Phase 4.
+
 This document is a directory- and module-level reference for every source file in the
 repository. It describes what each component owns, its key API surface, and how the
 pieces fit together. For the runtime call sequence and design trade-offs see

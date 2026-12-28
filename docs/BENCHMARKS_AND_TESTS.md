@@ -1,5 +1,7 @@
 # Benchmarks and Tests
 
+> Legacy `hft-engine` documentation. QuantCore verification gates live in [design/migration.md](../design/migration.md) and [design/reference.md](../design/reference.md). This document applies until the legacy engine is removed in Phase 4.
+
 This document inventories every test and benchmark source in the repository, explains
 what each one actually measures, states which targets `CMakeLists.txt` builds, and
 records the historical performance results together with their caveats.

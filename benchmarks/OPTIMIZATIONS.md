@@ -1,5 +1,7 @@
 # Optimization Results
 
+> Archived historical notes for the legacy `hft-engine`. They are not QuantCore results. QuantCore design rationale is in [design/architecture.md](../design/architecture.md).
+
 ## What we did
 1. Removed `T{}` zero-initialization from ObjectPool — was zeroing 64 bytes we immediately overwrite
 2. Switched OrderBookManager from lock-free `ObjectPool` to `SingleThreadedObjectPool` — no CAS/atomic overhead on a single-threaded hot path

@@ -1,5 +1,7 @@
 # Performance & Benchmark Logs
 
+> Archived historical measurements for the legacy `hft-engine`. They are not QuantCore results. QuantCore budgets and verification methods are in [design/reference.md](design/reference.md#target-slo-budgets).
+
 **Environment & Test System Details:**
 - **CPU**: 11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz (6 Cores / 12 Threads)
 - **Caches**: L1d: 48 KiB/core, L2: 1.25 MiB/core, L3: 12 MiB shared LLC

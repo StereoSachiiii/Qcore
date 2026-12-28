@@ -1,5 +1,7 @@
 # Architecture
 
+> Legacy `hft-engine` documentation. QuantCore design lives in [design/architecture.md](../design/architecture.md). This document applies until the legacy engine is removed in Phase 4.
+
 This document describes how `hft-engine` turns NASDAQ ITCH 5.0 bytes into order book
 updates, strategy decisions, and simulated fills. It also records the memory layout,
 concurrency model, configuration assumptions, and current limitations of the code.

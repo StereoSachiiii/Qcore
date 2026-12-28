@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-project(quantcore VERSION 2.0.0 LANGUAGES CXX)
+project(quantcore LANGUAGES CXX)
 
 # ---- Compiler enforcement (GCC / Clang only) ----
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     message(FATAL_ERROR
-        "QuantCore v2.0 supports GCC and Clang only. "
+        "QuantCore supports GCC and Clang only. "
         "Detected compiler: ${CMAKE_CXX_COMPILER_ID}")
 endif()
 
@@ -112,50 +112,45 @@ if(QCORE_BUILD_TESTS)
     enable_testing()
 endif()
 
-# ---- QuantCore v2.0 Library Targets (Acyclic Layering) ----
+# ---- QuantCore Library Targets (Acyclic Layering) ----
+# All QuantCore headers live under one include root: libs/qcore/include/qcore/
+set(QCORE_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/libs/qcore/include)
 
 # Layer 0: Domain types, C++23 concepts, and concurrency/memory primitives
 add_library(qcore_core INTERFACE)
 add_library(qcore::core ALIAS qcore_core)
-target_include_directories(qcore_core INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/core/include)
+target_include_directories(qcore_core INTERFACE ${QCORE_INCLUDE_DIR})
 target_link_libraries(qcore_core INTERFACE qcore_build_options)
 
 add_library(qcore_primitives INTERFACE)
 add_library(qcore::primitives ALIAS qcore_primitives)
-target_include_directories(qcore_primitives INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/primitives/include)
 target_link_libraries(qcore_primitives INTERFACE qcore::core)
 
 # Layer 1: Protocol codecs (ITCH 5.0, OUCH 5.0, MoldUDP64, SoupBinTCP, SBE)
 add_library(qcore_codecs INTERFACE)
 add_library(qcore::codecs ALIAS qcore_codecs)
-target_include_directories(qcore_codecs INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/codecs/include)
 target_link_libraries(qcore_codecs INTERFACE qcore::primitives)
 
 # Layer 2: Book, signals, accounting, OMS/risk (pure ISO C++23)
 add_library(qcore_book INTERFACE)
 add_library(qcore::book ALIAS qcore_book)
-target_include_directories(qcore_book INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/book/include)
-target_link_libraries(qcore_book INTERFACE qcore::primitives qcore::codecs)
+target_link_libraries(qcore_book INTERFACE qcore::primitives)
 
 add_library(qcore_signals INTERFACE)
 add_library(qcore::signals ALIAS qcore_signals)
-target_include_directories(qcore_signals INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/signals/include)
 target_link_libraries(qcore_signals INTERFACE qcore::book)
 
 add_library(qcore_accounting INTERFACE)
 add_library(qcore::accounting ALIAS qcore_accounting)
-target_include_directories(qcore_accounting INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/accounting/include)
 target_link_libraries(qcore_accounting INTERFACE qcore::primitives qcore::book)
 
 add_library(qcore_oms_risk INTERFACE)
 add_library(qcore::oms_risk ALIAS qcore_oms_risk)
-target_include_directories(qcore_oms_risk INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/oms_risk/include)
 target_link_libraries(qcore_oms_risk INTERFACE qcore::primitives qcore::codecs qcore::book qcore::accounting)
 
 # Layer 3: Simulation core
 add_library(qcore_sim INTERFACE)
 add_library(qcore::sim ALIAS qcore_sim)
-target_include_directories(qcore_sim INTERFACE ${CMAKE_SOURCE_DIR}/libs/qcore/sim/include)
 target_link_libraries(qcore_sim INTERFACE qcore::book qcore::oms_risk)
 
 # ---- Legacy hft-engine Targets (side-by-side migration) ----
