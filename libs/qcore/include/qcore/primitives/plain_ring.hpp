@@ -1,26 +1,20 @@
 #pragma once
 
 #include <array>
-#include <concepts>
 #include <cstddef>
-#include <type_traits>
 #include <utility>
+
+#include <qcore/concepts.hpp>
 
 namespace qcore::primitives {
 
-    template <typename T>
-    concept RingElement = std::is_trivially_copyable_v<T> && std::default_initializable<T>;
-
-    template <std::size_t N>
-    concept PowerOfTwo = (N > 0) && ((N & (N - 1)) == 0);
-
-    template <RingElement T, std::size_t N>
-        requires PowerOfTwo<N>
+    template <qcore::RingElement T, std::size_t N>
+        requires qcore::PowerOfTwo<N>
     class PlainRing {
     private:
         std::array<T, N> m_data{};
-        std::size_t m_head = 0;
-        std::size_t m_tail = 0;
+        std::size_t m_head{};
+        std::size_t m_tail{};
 
     public:
         static constexpr std::size_t capacity() noexcept { return N; }
